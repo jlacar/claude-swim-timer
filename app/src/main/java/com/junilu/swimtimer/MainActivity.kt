@@ -6,6 +6,15 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.addCallback
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalContext
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +98,7 @@ fun SwimTimerScreen() {
     ) {
         TotalPanel(state)
         LogPanel(state, Modifier.weight(1f))
+        SwimRestButton(state)
         Controls(state)
     }
 }
@@ -229,13 +239,63 @@ private fun LapRow(
     }
 }
 
+/** The button used mid-swim: big and set apart from the housekeeping buttons below it. */
+@Composable
+private fun SwimRestButton(state: TimerState) {
+    Button(
+        onClick = { state.toggleSwimRest() },
+        enabled = state.running,
+        modifier = Modifier.fillMaxWidth().height(120.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            // Swimming: the next press is REST (amber). Resting: the next press is SWIM (cyan).
+            containerColor = if (state.resting) Cyan else Amber,
+            contentColor = Deep,
+            disabledContainerColor = Lane.copy(alpha = 0.35f),
+            disabledContentColor = Dim
+        )
+    ) {
+        Text(
+            if (state.resting) "SWIM" else "REST",
+            fontSize = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 4.sp,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 private fun Controls(state: TimerState) {
+    val context = LocalContext.current
+    // The CSV is captured when Save is pressed, then written once a location is chosen.
+    val pendingCsv = remember { mutableStateOf("") }
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            val message = try {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(pendingCsv.value.toByteArray())
+                }
+                "Session saved"
+            } catch (e: IOException) {
+                "Couldn't save the session"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val small = 14.sp
+    val tight = PaddingValues(horizontal = 4.dp)
+    val shape = RoundedCornerShape(12.dp)
+
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Button(
             onClick = { state.toggleRunning() },
-            modifier = Modifier.weight(1f).height(96.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = shape,
+            contentPadding = tight,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (state.running) Stop else Go,
                 contentColor = Color.White
@@ -247,33 +307,41 @@ private fun Controls(state: TimerState) {
                     state.started -> "RESUME"
                     else -> "START"
                 },
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = small,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
         Button(
-            onClick = { state.toggleSwimRest() },
-            enabled = state.running,
-            modifier = Modifier.weight(1f).height(96.dp),
-            shape = RoundedCornerShape(12.dp),
+            onClick = {
+                pendingCsv.value = state.toCsv()
+                val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
+                saveLauncher.launch("swim-$stamp.csv")
+            },
+            enabled = state.canSave,
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = shape,
+            contentPadding = tight,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (state.resting) Color(0xFF5A3D00) else Lane,
-                contentColor = if (state.resting) Amber else Ink,
+                containerColor = Lane,
+                contentColor = Ink,
                 disabledContainerColor = Lane.copy(alpha = 0.35f),
                 disabledContentColor = Dim
             )
         ) {
-            Text(if (state.resting) "SWIM" else "REST", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("SAVE", fontSize = small, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
 
         OutlinedButton(
             onClick = { state.reset() },
-            modifier = Modifier.weight(1f).height(96.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = shape,
+            contentPadding = tight,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Dim)
         ) {
-            Text("RESET", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("RESET", fontSize = small, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     }
 }

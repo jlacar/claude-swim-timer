@@ -34,6 +34,42 @@ class TimerState {
 
     fun tick() { now = SystemClock.elapsedRealtime() }
 
+    /**
+     * Laps as they stand right now, including a swim or rest that is still in
+     * progress when the clock is paused, so stopping mid-lap doesn't lose it.
+     */
+    fun sessionLaps(): List<Lap> {
+        val result = laps.toMutableList()
+        val segment = segmentMs
+        if (started && segment > 0) {
+            if (resting) {
+                val i = result.lastIndex
+                if (i >= 0 && result[i].restMs == null) result[i] = result[i].copy(restMs = segment)
+            } else {
+                result.add(Lap(number = result.size + 1, swimMs = segment))
+            }
+        }
+        return result
+    }
+
+    /** Saving is offered once the clock is stopped and there is something to save. */
+    val canSave: Boolean
+        get() = started && !running && sessionLaps().isNotEmpty()
+
+    /** The session as CSV: lap, swim and rest as mm:ss.t and as plain seconds. */
+    fun toCsv(): String {
+        val sb = StringBuilder("Lap,Swim,Rest,Swim (s),Rest (s)\n")
+        for (lap in sessionLaps()) {
+            sb.append(lap.number).append(',')
+                .append(formatTime(lap.swimMs)).append(',')
+                .append(lap.restMs?.let { formatTime(it) } ?: "").append(',')
+                .append(seconds(lap.swimMs)).append(',')
+                .append(lap.restMs?.let { seconds(it) } ?: "").append('\n')
+        }
+        sb.append("Total,").append(formatTime(totalMs)).append(",,").append(seconds(totalMs)).append(",\n")
+        return sb.toString()
+    }
+
     fun toggleRunning() {
         now = SystemClock.elapsedRealtime()
         if (running) {
@@ -81,3 +117,5 @@ fun formatTime(ms: Long): String {
     val min = ms / 60000
     return "%02d:%02d.%d".format(min, sec, tenths)
 }
+
+private fun seconds(ms: Long): String = String.format(java.util.Locale.US, "%.1f", ms / 1000.0)
