@@ -1,0 +1,268 @@
+package com.junilu.swimtimer
+
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.addCallback
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+private val Deep = Color(0xFF05111F)
+private val Pool = Color(0xFF072B47)
+private val Lane = Color(0xFF0A3D60)
+private val Cyan = Color(0xFF00C8E0)
+private val Amber = Color(0xFFE0A000)
+private val Dim = Color(0xFF4A7A94)
+private val Ink = Color(0xFFC8E8F0)
+private val Stop = Color(0xFFB32800)
+private val Go = Color(0xFF008FA8)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Keep the screen on while swimming and match system bars to the theme.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.statusBarColor = AndroidColor.parseColor("#05111F")
+        window.navigationBarColor = AndroidColor.parseColor("#05111F")
+        // Back sends the app to the background so a running timer isn't lost.
+        onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
+
+        setContent { SwimTimerScreen() }
+    }
+}
+
+@Composable
+fun SwimTimerScreen() {
+    val state = remember { TimerState() }
+
+    LaunchedEffect(state.running) {
+        while (state.running) {
+            state.tick()
+            delay(50)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Deep)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        TotalPanel(state)
+        LogPanel(state, Modifier.weight(1f))
+        Controls(state)
+    }
+}
+
+@Composable
+private fun TotalPanel(state: TimerState) {
+    val (label, color) = when {
+        !state.started -> "READY" to Dim
+        !state.running -> "PAUSED" to Dim
+        state.resting -> "RESTING" to Amber
+        else -> "SWIMMING" to Cyan
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Pool)
+            .border(1.dp, Lane, RoundedCornerShape(16.dp))
+            .padding(vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("TOTAL ELAPSED", color = Dim, fontSize = 11.sp, letterSpacing = 2.5.sp)
+        Text(
+            formatTime(state.totalMs),
+            color = Cyan,
+            fontSize = 60.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium
+        )
+        Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+    }
+}
+
+@Composable
+private fun LogPanel(state: TimerState, modifier: Modifier) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.laps.size, state.resting) {
+        val last = state.laps.size + (if (state.resting) 0 else 1) - 1
+        if (last >= 0) listState.animateScrollToItem(last)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Pool)
+            .border(1.dp, Lane, RoundedCornerShape(16.dp))
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Lane.copy(alpha = 0.6f))
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text("LAP", color = Dim, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
+            Text("SWIM", color = Dim, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            Text("REST", color = Dim, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+        }
+
+        if (!state.started) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Press Start to begin your first lap", color = Dim, fontSize = 13.sp)
+            }
+        } else {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(state.laps) { index, lap ->
+                    val isLast = index == state.laps.lastIndex
+                    // The newest lap's rest is still counting while resting.
+                    val liveRest = isLast && state.resting
+                    LapRow(
+                        number = lap.number,
+                        swim = formatTime(lap.swimMs),
+                        swimColor = Cyan,
+                        rest = when {
+                            lap.restMs != null -> formatTime(lap.restMs)
+                            liveRest -> formatTime(state.segmentMs)
+                            else -> "--"
+                        },
+                        restColor = if (lap.restMs != null || liveRest) Amber else Dim,
+                        live = liveRest
+                    )
+                }
+                if (!state.resting) {
+                    item {
+                        // Lap currently being swum.
+                        LapRow(
+                            number = state.laps.size + 1,
+                            swim = formatTime(state.segmentMs),
+                            swimColor = Cyan,
+                            rest = "--",
+                            restColor = Dim,
+                            live = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LapRow(
+    number: Int,
+    swim: String,
+    swimColor: Color,
+    rest: String,
+    restColor: Color,
+    live: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (live) Cyan.copy(alpha = 0.06f) else Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(swimColor))
+            Text("  $number", color = Ink, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+        }
+        Text(
+            swim, color = swimColor, fontSize = 16.sp, fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f), textAlign = TextAlign.End
+        )
+        Text(
+            rest, color = restColor, fontSize = 16.sp, fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f), textAlign = TextAlign.End
+        )
+    }
+}
+
+@Composable
+private fun Controls(state: TimerState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { state.toggleRunning() },
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (state.running) Stop else Go,
+                contentColor = Color.White
+            )
+        ) {
+            Text(
+                when {
+                    state.running -> "STOP"
+                    state.started -> "RESUME"
+                    else -> "START"
+                },
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Button(
+            onClick = { state.toggleSwimRest() },
+            enabled = state.running,
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (state.resting) Color(0xFF5A3D00) else Lane,
+                contentColor = if (state.resting) Amber else Ink,
+                disabledContainerColor = Lane.copy(alpha = 0.35f),
+                disabledContentColor = Dim
+            )
+        ) {
+            Text(if (state.resting) "SWIM" else "REST", fontWeight = FontWeight.SemiBold)
+        }
+
+        OutlinedButton(
+            onClick = { state.reset() },
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Dim)
+        ) {
+            Text("RESET", fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
