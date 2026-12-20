@@ -21,6 +21,9 @@ class TimerState {
 
     val laps = mutableStateListOf<Lap>()
 
+    // The CSV last written successfully, used to tell whether anything is unsaved.
+    private var savedCsv by mutableStateOf<String?>(null)
+
     // Clock reading, refreshed by tick() while running.
     private var now by mutableLongStateOf(SystemClock.elapsedRealtime())
     private var runStartedAt = 0L
@@ -55,6 +58,12 @@ class TimerState {
     /** Saving is offered once the clock is stopped and there is something to save. */
     val canSave: Boolean
         get() = started && !running && sessionLaps().isNotEmpty()
+
+    fun markSaved(csv: String) { savedCsv = csv }
+
+    /** True when there is session data that hasn't been saved in its current form. */
+    val hasUnsavedSession: Boolean
+        get() = sessionLaps().isNotEmpty() && toCsv() != savedCsv
 
     /** The session as CSV: lap, swim and rest as mm:ss.t and as plain seconds. */
     fun toCsv(): String {
@@ -105,6 +114,7 @@ class TimerState {
         running = false
         resting = false
         started = false
+        savedCsv = null
         totalBase = 0L
         segmentBase = 0L
         laps.clear()

@@ -34,9 +34,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -278,12 +280,37 @@ private fun Controls(state: TimerState) {
                 context.contentResolver.openOutputStream(uri)?.use {
                     it.write(pendingCsv.value.toByteArray())
                 }
+                state.markSaved(pendingCsv.value)
                 "Session saved"
             } catch (e: IOException) {
                 "Couldn't save the session"
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // Reset asks first when the session hasn't been saved.
+    val confirmReset = remember { mutableStateOf(false) }
+    if (confirmReset.value) {
+        AlertDialog(
+            onDismissRequest = { confirmReset.value = false },
+            containerColor = Pool,
+            titleContentColor = Ink,
+            textContentColor = Ink,
+            title = { Text("Discard this session?") },
+            text = { Text("The laps and rest times haven't been saved. Reset will clear them.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset.value = false
+                    state.reset()
+                }) { Text("DISCARD", color = Stop, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset.value = false }) {
+                    Text("CANCEL", color = Cyan, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 
     val small = 14.sp
@@ -335,7 +362,9 @@ private fun Controls(state: TimerState) {
         }
 
         OutlinedButton(
-            onClick = { state.reset() },
+            onClick = {
+                if (state.hasUnsavedSession) confirmReset.value = true else state.reset()
+            },
             modifier = Modifier.weight(1f).height(64.dp),
             shape = shape,
             contentPadding = tight,
