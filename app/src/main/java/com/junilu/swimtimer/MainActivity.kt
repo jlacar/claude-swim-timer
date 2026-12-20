@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -110,13 +111,22 @@ private fun TotalPanel(state: TimerState) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("TOTAL ELAPSED", color = Dim, fontSize = 11.sp, letterSpacing = 2.5.sp)
-        Text(
-            formatTime(state.totalMs),
-            color = Cyan,
-            fontSize = 60.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium
-        )
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // "00:00.0" is 7 monospace characters, each about 0.62em wide.
+            val fitSp = maxWidth.value / (7 * 0.62f)
+            Text(
+                formatTime(state.totalMs),
+                color = Cyan,
+                fontSize = minOf(90f, fitSp).sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
         Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
     }
 }
@@ -224,7 +234,7 @@ private fun Controls(state: TimerState) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Button(
             onClick = { state.toggleRunning() },
-            modifier = Modifier.weight(1f).height(64.dp),
+            modifier = Modifier.weight(1f).height(96.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (state.running) Stop else Go,
@@ -237,6 +247,7 @@ private fun Controls(state: TimerState) {
                     state.started -> "RESUME"
                     else -> "START"
                 },
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -244,7 +255,7 @@ private fun Controls(state: TimerState) {
         Button(
             onClick = { state.toggleSwimRest() },
             enabled = state.running,
-            modifier = Modifier.weight(1f).height(64.dp),
+            modifier = Modifier.weight(1f).height(96.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (state.resting) Color(0xFF5A3D00) else Lane,
@@ -253,16 +264,16 @@ private fun Controls(state: TimerState) {
                 disabledContentColor = Dim
             )
         ) {
-            Text(if (state.resting) "SWIM" else "REST", fontWeight = FontWeight.SemiBold)
+            Text(if (state.resting) "SWIM" else "REST", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
 
         OutlinedButton(
             onClick = { state.reset() },
-            modifier = Modifier.weight(1f).height(64.dp),
+            modifier = Modifier.weight(1f).height(96.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Dim)
         ) {
-            Text("RESET", fontWeight = FontWeight.SemiBold)
+            Text("RESET", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
