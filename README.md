@@ -18,3 +18,8 @@ Copy the APK to your phone, open it, and allow installs from unknown sources.
   the `org.jetbrains.kotlin.plugin.compose` plugin, kept at 2.2.10 to match AGP's bundled Kotlin.
 - Android Studio: use a version that supports AGP 9.5 (see the AGP release notes).
 - Command line: run `gradle wrapper --gradle-version 9.6.0` once, then `./gradlew assembleDebug`.
+
+## Bluetooth buttons (ESP32-S3)
+An ESP32-S3 acting as a BLE keyboard can drive the timer: **F1** = Start / Stop / Resume,
+**F2** = Swim / Rest. Pair it in Android's Bluetooth settings; the app must be open in the
+foreground. See `esp32/swim_timer_buttons/` for the sketch. Save and Reset stay on-screen only.

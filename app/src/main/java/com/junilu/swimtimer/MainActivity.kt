@@ -2,6 +2,7 @@ package com.junilu.swimtimer
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -66,6 +67,9 @@ private val Stop = Color(0xFFB32800)
 private val Go = Color(0xFF008FA8)
 
 class MainActivity : ComponentActivity() {
+    // Owned by the activity so hardware key events can reach it as well as the screen.
+    private val timer = TimerState()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keep the screen on while swimming and match system bars to the theme.
@@ -75,14 +79,27 @@ class MainActivity : ComponentActivity() {
         // Back sends the app to the background so a running timer isn't lost.
         onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
 
-        setContent { SwimTimerScreen() }
+        setContent { SwimTimerScreen(timer) }
+    }
+
+    /**
+     * Bluetooth buttons (an ESP32 acting as a BLE keyboard):
+     * F1 = Start / Stop / Resume, F2 = Swim / Rest.
+     * Handled here, ahead of the views, so a focused on-screen button never also reacts.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val isTimerKey = event.keyCode == KeyEvent.KEYCODE_F1 || event.keyCode == KeyEvent.KEYCODE_F2
+        if (!isTimerKey) return super.dispatchKeyEvent(event)
+        // Act once per press; ignore auto-repeat while a button is held.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (event.keyCode == KeyEvent.KEYCODE_F1) timer.toggleRunning() else timer.toggleSwimRest()
+        }
+        return true
     }
 }
 
 @Composable
-fun SwimTimerScreen() {
-    val state = remember { TimerState() }
-
+fun SwimTimerScreen(state: TimerState) {
     LaunchedEffect(state.running) {
         while (state.running) {
             state.tick()
