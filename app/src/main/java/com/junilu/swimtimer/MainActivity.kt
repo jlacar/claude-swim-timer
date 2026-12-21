@@ -6,11 +6,20 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.addCallback
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,12 +34,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +101,7 @@ fun SwimTimerScreen() {
     ) {
         TotalPanel(state)
         LogPanel(state, Modifier.weight(1f))
+        SwimRestButton(state)
         Controls(state)
     }
 }
@@ -111,22 +124,19 @@ private fun TotalPanel(state: TimerState) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("TOTAL ELAPSED", color = Dim, fontSize = 11.sp, letterSpacing = 2.5.sp)
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // "00:00.0" is 7 monospace characters, each about 0.62em wide.
-            val fitSp = maxWidth.value / (7 * 0.62f)
-            Text(
-                formatTime(state.totalMs),
-                color = Cyan,
-                fontSize = minOf(90f, fitSp).sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        // Room for the clock: screen width minus 16dp padding on each side of the screen
+        // and 8dp inside the panel. "00:00.0" is 7 monospace characters, each about 0.62em wide.
+        val availableDp = LocalConfiguration.current.screenWidthDp - 32 - 16
+        val fitSp = availableDp / (7 * 0.62f)
+        Text(
+            formatTime(state.totalMs),
+            color = Cyan,
+            fontSize = minOf(90f, fitSp).sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
         Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
     }
 }
@@ -229,13 +239,88 @@ private fun LapRow(
     }
 }
 
+/** The button used mid-swim: big and set apart from the housekeeping buttons below it. */
+@Composable
+private fun SwimRestButton(state: TimerState) {
+    Button(
+        onClick = { state.toggleSwimRest() },
+        enabled = state.running,
+        modifier = Modifier.fillMaxWidth().height(120.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            // Swimming: the next press is REST (amber). Resting: the next press is SWIM (cyan).
+            containerColor = if (state.resting) Cyan else Amber,
+            contentColor = Deep,
+            disabledContainerColor = Lane.copy(alpha = 0.35f),
+            disabledContentColor = Dim
+        )
+    ) {
+        Text(
+            if (state.resting) "SWIM" else "REST",
+            fontSize = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 4.sp,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 private fun Controls(state: TimerState) {
+    val context = LocalContext.current
+    // The CSV is captured when Save is pressed, then written once a location is chosen.
+    val pendingCsv = remember { mutableStateOf("") }
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            val message = try {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(pendingCsv.value.toByteArray())
+                }
+                state.markSaved(pendingCsv.value)
+                "Session saved"
+            } catch (e: IOException) {
+                "Couldn't save the session"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Reset asks first when the session hasn't been saved.
+    val confirmReset = remember { mutableStateOf(false) }
+    if (confirmReset.value) {
+        AlertDialog(
+            onDismissRequest = { confirmReset.value = false },
+            containerColor = Pool,
+            titleContentColor = Ink,
+            textContentColor = Ink,
+            title = { Text("Discard this session?") },
+            text = { Text("The laps and rest times haven't been saved. Reset will clear them.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset.value = false
+                    state.reset()
+                }) { Text("DISCARD", color = Stop, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset.value = false }) {
+                    Text("CANCEL", color = Cyan, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    val small = 14.sp
+    val tight = PaddingValues(horizontal = 4.dp)
+    val shape = RoundedCornerShape(12.dp)
+
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Button(
             onClick = { state.toggleRunning() },
-            modifier = Modifier.weight(1f).height(96.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = shape,
+            contentPadding = tight,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (state.running) Stop else Go,
                 contentColor = Color.White
@@ -247,33 +332,43 @@ private fun Controls(state: TimerState) {
                     state.started -> "RESUME"
                     else -> "START"
                 },
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = small,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
         Button(
-            onClick = { state.toggleSwimRest() },
-            enabled = state.running,
-            modifier = Modifier.weight(1f).height(96.dp),
-            shape = RoundedCornerShape(12.dp),
+            onClick = {
+                pendingCsv.value = state.toCsv()
+                val stamp = SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date())
+                saveLauncher.launch("swim-$stamp.csv")
+            },
+            enabled = state.canSave,
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = shape,
+            contentPadding = tight,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (state.resting) Color(0xFF5A3D00) else Lane,
-                contentColor = if (state.resting) Amber else Ink,
+                containerColor = Lane,
+                contentColor = Ink,
                 disabledContainerColor = Lane.copy(alpha = 0.35f),
                 disabledContentColor = Dim
             )
         ) {
-            Text(if (state.resting) "SWIM" else "REST", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("SAVE", fontSize = small, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
 
         OutlinedButton(
-            onClick = { state.reset() },
-            modifier = Modifier.weight(1f).height(96.dp),
-            shape = RoundedCornerShape(12.dp),
+            onClick = {
+                if (state.hasUnsavedSession) confirmReset.value = true else state.reset()
+            },
+            modifier = Modifier.weight(1f).height(64.dp),
+            shape = shape,
+            contentPadding = tight,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Dim)
         ) {
-            Text("RESET", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("RESET", fontSize = small, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     }
 }
