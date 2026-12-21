@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -19,7 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,22 +124,19 @@ private fun TotalPanel(state: TimerState) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("TOTAL ELAPSED", color = Dim, fontSize = 11.sp, letterSpacing = 2.5.sp)
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // "00:00.0" is 7 monospace characters, each about 0.62em wide.
-            val fitSp = maxWidth.value / (7 * 0.62f)
-            Text(
-                formatTime(state.totalMs),
-                color = Cyan,
-                fontSize = minOf(90f, fitSp).sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        // Room for the clock: screen width minus 16dp padding on each side of the screen
+        // and 8dp inside the panel. "00:00.0" is 7 monospace characters, each about 0.62em wide.
+        val availableDp = LocalConfiguration.current.screenWidthDp - 32 - 16
+        val fitSp = availableDp / (7 * 0.62f)
+        Text(
+            formatTime(state.totalMs),
+            color = Cyan,
+            fontSize = minOf(90f, fitSp).sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
         Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
     }
 }
